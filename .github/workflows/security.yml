@@ -50,4 +50,4 @@ jobs:
           fetch-depth: 0
       - uses: trufflesecurity/trufflehog@v3.96.0
         with:
-          extra_args: --results=verified,unknown --fail
+          extra_args: --results=verified,unknown

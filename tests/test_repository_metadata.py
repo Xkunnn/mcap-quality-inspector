@@ -54,6 +54,17 @@ class RepositoryMetadataTests(unittest.TestCase):
         self.assertIn("MIT License", license_text)
         self.assertIn("Copyright (c) 2026 MCAP Quality Inspector contributors", license_text)
 
+    def test_trufflehog_action_does_not_repeat_its_builtin_fail_flag(self) -> None:
+        workflow = yaml.safe_load(
+            (ROOT / ".github/workflows/security.yml").read_text(encoding="utf-8")
+        )
+        steps = workflow["jobs"]["secrets"]["steps"]
+        trufflehog_step = next(
+            step for step in steps if str(step.get("uses", "")).startswith("trufflesecurity/trufflehog@")
+        )
+
+        self.assertNotIn("--fail", trufflehog_step.get("with", {}).get("extra_args", "").split())
+
 
 if __name__ == "__main__":
     unittest.main()
