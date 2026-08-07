@@ -22,6 +22,13 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
+from backend.file_security import (
+    SecurityValidationError,
+    security_result_dict,
+    validate_filename,
+    validate_mcap,
+)
+
 
 APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("MCAP_WEB_DATA", APP_DIR / "web_data")).resolve()
@@ -48,6 +55,11 @@ LEROBOT_CONVERTER = Path(
     os.environ.get("MCAP_LEROBOT_CONVERTER", APP_DIR / "mcap_to_lerobot.py")
 ).resolve()
 CHUNK_SIZE = 8 * 1024 * 1024
+DEFAULT_MAX_UPLOAD_BYTES = 20 * 1024**3
+try:
+    MAX_UPLOAD_BYTES = max(1, int(os.environ.get("MCAP_MAX_UPLOAD_BYTES", DEFAULT_MAX_UPLOAD_BYTES)))
+except ValueError:
+    MAX_UPLOAD_BYTES = DEFAULT_MAX_UPLOAD_BYTES
 SYSTEM_MIN_DECODE_RATIO = 0.0
 
 app = FastAPI(title="MCAP 数据处理工作台", version="2.0.0")
@@ -116,6 +128,28 @@ def public_job(data: dict[str, Any]) -> dict[str, Any]:
     result.pop("input_paths", None)
     result.pop("output_dir", None)
     return result
+
+
+def unsafe_input_detail(filename: str, code: str, message: str) -> dict[str, str]:
+    return {"code": code, "message": message, "filename": Path(filename).name}
+
+
+def require_safe_inputs(data: dict[str, Any], inputs: list[Path]) -> None:
+    security_by_name = {
+        str(item.get("name") or ""): item.get("security") or {}
+        for item in data.get("files", [])
+    }
+    for path in inputs:
+        security = security_by_name.get(path.name, {})
+        if security.get("status") != "PASS":
+            raise HTTPException(
+                status_code=409,
+                detail=unsafe_input_detail(
+                    path.name,
+                    "UNSAFE_INPUT",
+                    "文件未通过安全检查，禁止继续处理",
+                ),
+            )
 
 
 def summarize_analysis(
@@ -1017,7 +1051,6 @@ async def create_job(
     create_lerobot: bool = Form(False),
     lerobot_fps: float = Form(12.0),
 ) -> dict[str, Any]:
-    ensure_worker()
     if not 1.0 <= lerobot_fps <= 60.0:
         raise HTTPException(status_code=400, detail="LeRobot FPS 必须在 1 到 60 之间")
     if not files:
@@ -1035,25 +1068,47 @@ async def create_job(
     used: set[str] = set()
     try:
         for upload in files:
-            filename = clean_filename(upload.filename or "upload.mcap")
-            stem, suffix = Path(filename).stem, Path(filename).suffix
-            candidate = filename
-            number = 2
-            while candidate.lower() in used:
-                candidate = f"{stem}_{number}{suffix}"
-                number += 1
-            used.add(candidate.lower())
-            destination = input_dir / candidate
-            size = 0
-            with destination.open("wb") as target:
-                while chunk := await upload.read(CHUNK_SIZE):
-                    target.write(chunk)
-                    size += len(chunk)
-            await upload.close()
-            if size == 0:
-                raise HTTPException(status_code=400, detail=f"{candidate} 是空文件")
-            saved.append({"name": candidate, "size": size})
-            input_paths.append(str(destination))
+            try:
+                try:
+                    validate_filename(upload.filename or "")
+                except SecurityValidationError as exc:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=unsafe_input_detail(upload.filename or "upload.mcap", exc.code, exc.message),
+                    ) from exc
+                filename = clean_filename(upload.filename or "upload.mcap")
+                stem, suffix = Path(filename).stem, Path(filename).suffix
+                candidate = filename
+                number = 2
+                while candidate.lower() in used:
+                    candidate = f"{stem}_{number}{suffix}"
+                    number += 1
+                used.add(candidate.lower())
+                destination = input_dir / candidate
+                size = 0
+                with destination.open("wb") as target:
+                    while chunk := await upload.read(CHUNK_SIZE):
+                        target.write(chunk)
+                        size += len(chunk)
+                        if size > MAX_UPLOAD_BYTES:
+                            raise HTTPException(
+                                status_code=400,
+                                detail=unsafe_input_detail(
+                                    candidate,
+                                    "FILE_TOO_LARGE",
+                                    "MCAP 文件超过允许的大小限制",
+                                ),
+                            )
+                security = validate_mcap(destination, input_dir, MAX_UPLOAD_BYTES)
+                if security.status != "PASS":
+                    raise HTTPException(
+                        status_code=400,
+                        detail=unsafe_input_detail(candidate, security.code, security.message),
+                    )
+                saved.append({"name": candidate, "size": size, "security": security_result_dict(security)})
+                input_paths.append(str(destination))
+            finally:
+                await upload.close()
         data: dict[str, Any] = {
             "id": job_id,
             "status": "queued",
@@ -1074,9 +1129,11 @@ async def create_job(
             "lerobot_errors": [],
             "succeeded_count": 0,
             "failed_count": 0,
+            "security_status": "PASS",
             "message": "已上传，等待转换",
         }
         write_job(job_id, data)
+        ensure_worker()
         job_queue.put(job_id)
         return public_job(data)
     except Exception:
@@ -1155,6 +1212,7 @@ def retry_job(job_id: str) -> dict[str, Any]:
         inputs = sorted((root / "input").glob("*.mcap"))
         if not inputs:
             raise HTTPException(status_code=409, detail="原始 MCAP 副本不存在，无法重试")
+        require_safe_inputs(data, inputs)
         output_dir = root / "output"
         shutil.rmtree(output_dir, ignore_errors=True)
         data.update(
@@ -1191,6 +1249,7 @@ def create_lerobot_dataset(
         inputs = sorted((job_dir(job_id) / "input").glob("*.mcap"))
         if not inputs:
             raise HTTPException(status_code=409, detail="原始 MCAP 副本不存在")
+        require_safe_inputs(data, inputs)
         data.update(
             status="queued",
             progress=0,
@@ -1217,6 +1276,7 @@ def analyze_job(job_id: str) -> dict[str, Any]:
     inputs = [path.resolve() for path in inputs if path.is_file()]
     if not inputs:
         raise HTTPException(status_code=409, detail="原始 MCAP 副本不存在，无法检测")
+    require_safe_inputs(data, inputs)
     output_dir = Path(data["output_dir"])
     update_job(
         job_id,
