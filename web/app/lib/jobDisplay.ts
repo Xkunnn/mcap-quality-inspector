@@ -3,6 +3,7 @@ import { classifyLerobotError } from "./errorFormatter";
 
 export type LerobotStatus = "not_requested" | "pending" | "completed" | "unsupported" | "failed";
 export type FileStageStatus = "not_requested" | "pending" | "completed" | "failed";
+export type FileSecurityStatus = "PASS" | "FAIL" | "UNKNOWN";
 
 export type NormalizedFileResult = {
   index: number;
@@ -16,7 +17,29 @@ export type NormalizedFileResult = {
   lerobotErrors: NonNullable<Job["lerobot_errors"]>;
   hasEgoCameraTopic: boolean;
   hasTopicEvidence: boolean;
+  securityStatus: FileSecurityStatus;
+  security: Job["files"][number]["security"];
 };
+
+export function isJobSecurityRejected(job: Job): boolean {
+  return job.security_status === "FAIL" || job.files.some((file) => file.security?.status === "FAIL");
+}
+
+export function getJobActionAvailability(
+  job: Job,
+  busy: boolean,
+  generating: boolean,
+  lerobotUnsupported: boolean,
+) {
+  const securityRejected = isJobSecurityRejected(job);
+  const hasFiles = job.files.length > 0;
+  return {
+    analyze: !busy && hasFiles && !securityRejected,
+    lerobot: !busy && !generating && hasFiles && !lerobotUnsupported && !securityRejected,
+    retry: !busy && getJobDisplayStatus(job) === "failed" && !securityRejected,
+    securityRejected,
+  };
+}
 
 function sourceKey(value: string): string {
   return value.replaceAll("\\", "/").split("/").pop()?.trim().toLocaleLowerCase() || "";
@@ -103,6 +126,8 @@ export function normalizeFileResults(job: Job): NormalizedFileResult[] {
       results,
       lerobotResults,
       lerobotErrors,
+      securityStatus: file.security?.status || "UNKNOWN",
+      security: file.security,
       ...evidence,
     };
   });

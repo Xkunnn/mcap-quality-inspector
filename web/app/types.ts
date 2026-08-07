@@ -1,5 +1,15 @@
 export type UploadFileItem = { file: File; key: string };
 
+export type FileSecurityResult = {
+  status: "PASS" | "FAIL";
+  code: string;
+  message: string;
+  filename: string;
+  size: number;
+  max_size: number;
+  sha256: string;
+};
+
 export type AnalysisMetric = {
   metric: string;
   topic?: string;
@@ -135,7 +145,8 @@ export type Job = {
   started_at?: string;
   finished_at?: string;
   file_count: number;
-  files: { name: string; size: number }[];
+  files: { name: string; size: number; security?: FileSecurityResult }[];
+  security_status?: "PASS" | "FAIL";
   message: string;
   min_decode_ratio: number;
   create_lerobot?: boolean;

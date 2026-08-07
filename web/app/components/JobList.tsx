@@ -6,6 +6,7 @@ import { jobFailureDetails } from "../lib/jobAdapter";
 import {
   fileStageLabels,
   formatFileSize,
+  getJobActionAvailability,
   getJobDisplayName,
   getJobDisplayStatus,
   getJobFileSummary,
@@ -99,15 +100,17 @@ function StatusBadge({ status, kind }: { status: FileStageStatus | LerobotStatus
 function FileResultList({ files }: { files: NormalizedFileResult[] }) {
   return (
     <div className="job-file-list">
-      <div className="job-file-list-head"><span>#</span><span>文件名</span><span>大小</span><span>视频转换</span><span>质量分析</span><span>LeRobot</span></div>
+      <div className="job-file-list-head"><span>#</span><span>文件名</span><span>大小</span><span>文件安全</span><span>视频转换</span><span>质量分析</span><span>LeRobot</span></div>
       {files.map((file) => (
         <div className="job-file-row" key={`${file.index}-${file.name}`}>
           <span>{file.index + 1}</span>
           <strong title={file.name}>{file.name}</strong>
           <span>{formatFileSize(file.size)}</span>
+          <span className={`security-badge security-${file.securityStatus.toLowerCase()}`}>{file.securityStatus === "UNKNOWN" ? "历史任务" : file.securityStatus}</span>
           <StatusBadge status={file.videoStatus} kind="stage" />
           <StatusBadge status={file.analysisStatus} kind="stage" />
           <StatusBadge status={file.lerobotStatus} kind="lerobot" />
+          {file.security && <small className="security-evidence" title={file.security.sha256}>SHA-256 {file.security.sha256.slice(0, 12)}… · {file.security.message}</small>}
         </div>
       ))}
     </div>
@@ -149,6 +152,7 @@ function JobCard({ job, expanded, generating, onToggle, onDelete, onAnalyze, onL
   const totalSize = job.files.reduce((sum, file) => sum + file.size, 0);
   const displayStatus = getJobDisplayStatus(job);
   const lerobotUnsupported = isJobLerobotUnsupported(job);
+  const actions = getJobActionAvailability(job, busy, generating, lerobotUnsupported);
   const videoResults = job.results.filter((result) => !result.analysis_only && result.view_url && result.download_url);
   const analysisResults = [...new Map(
     job.results.filter((result) => result.analysis).map((result) => [result.source, result]),
@@ -167,13 +171,13 @@ function JobCard({ job, expanded, generating, onToggle, onDelete, onAnalyze, onL
       <div className="job-time"><span>CREATED</span><strong>{formatDate(job.created_at)}</strong></div>
       <div className="job-time"><span>耗时</span><strong>{elapsedTime(job.started_at || job.created_at, job.finished_at)}</strong></div>
       <div className="job-actions">
-        <button disabled={busy || !job.files.length} onClick={() => onAnalyze(job.id)}>运行分析</button>
+        <button disabled={!actions.analyze} title={actions.securityRejected ? "文件未通过安全检查" : undefined} onClick={() => onAnalyze(job.id)}>运行分析</button>
         <button
-          disabled={busy || generating || !job.files.length || lerobotUnsupported}
-          title={lerobotUnsupported ? "未检测到 LivUMI Ego 主相机视频流 /ego/camera/0" : undefined}
+          disabled={!actions.lerobot}
+          title={actions.securityRejected ? "文件未通过安全检查" : lerobotUnsupported ? "未检测到 LivUMI Ego 主相机视频流 /ego/camera/0" : undefined}
           onClick={() => onLeRobot(job.id)}
         >{lerobotUnsupported ? "不支持 LeRobot" : generating ? "正在生成…" : "生成 LeRobot"}</button>
-        <button disabled={busy || displayStatus !== "failed"} onClick={() => onRetry(job.id)}>重试</button>
+        <button disabled={!actions.retry} title={actions.securityRejected ? "文件未通过安全检查" : undefined} onClick={() => onRetry(job.id)}>重试</button>
         <button className="result-toggle" onClick={onToggle}>{expanded ? "收起结果" : "查看结果"}</button>
         <button disabled={busy} className="danger" onClick={() => onDelete(job.id)}>删除</button>
       </div>
@@ -184,6 +188,7 @@ function JobCard({ job, expanded, generating, onToggle, onDelete, onAnalyze, onL
       <span>视频导出：<strong>{stageSummary(fileResults, "videoStatus")}</strong></span>
       <span>质量分析：<strong>{stageSummary(fileResults, "analysisStatus")}</strong></span>
       <span>LeRobot：<strong>{lerobotSummary(fileResults)}</strong></span>
+      <span>文件安全：<strong className={`security-text security-${actions.securityRejected ? "fail" : job.security_status === "PASS" ? "pass" : "unknown"}`}>{actions.securityRejected ? "FAIL" : job.security_status === "PASS" ? "PASS" : "历史任务"}</strong></span>
       <span>综合质量：<strong className={`quality-text quality-${qualityStatus.toLowerCase().replace("/", "")}`}>{qualityStatus}</strong></span>
       {expanded && job.file_count > 1 && <button onClick={() => setFilesExpanded((value) => !value)}>{filesExpanded ? "收起文件列表" : "查看全部文件"}</button>}
     </div>

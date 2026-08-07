@@ -19,6 +19,8 @@ const {
   getJobDisplayName,
   getJobDisplayStatus,
   getJobFileSummary,
+  getJobActionAvailability,
+  isJobSecurityRejected,
   normalizeFileResults,
 } = await import(moduleUrl(transformedJobSource));
 const {
@@ -87,6 +89,41 @@ test("single and multi-file task names preserve the intended context", () => {
   });
   assert.equal(getJobDisplayName(batch), "批量任务 · 3 个 MCAP 文件");
   assert.equal(getJobFileSummary(batch), "first.mcap，以及另外 2 个文件");
+});
+
+test("safety failure blocks every operation that can process the file", () => {
+  const rejected = job({
+    status: "failed",
+    security_status: "FAIL",
+    files: [{
+      name: "unsafe.mcap",
+      size: 12,
+      security: {
+        status: "FAIL",
+        code: "INVALID_MAGIC",
+        message: "文件内容不是有效的 MCAP 格式",
+        filename: "unsafe.mcap",
+        size: 12,
+        max_size: 1024,
+        sha256: "a".repeat(64),
+      },
+    }],
+  });
+
+  assert.equal(isJobSecurityRejected(rejected), true);
+  assert.deepEqual(getJobActionAvailability(rejected, false, false, false), {
+    analyze: false,
+    lerobot: false,
+    retry: false,
+    securityRejected: true,
+  });
+  assert.equal(normalizeFileResults(rejected)[0].securityStatus, "FAIL");
+});
+
+test("historical jobs without safety metadata remain readable", () => {
+  const historical = job();
+  assert.equal(isJobSecurityRejected(historical), false);
+  assert.equal(normalizeFileResults(historical)[0].securityStatus, "UNKNOWN");
 });
 
 test("normalizes partial multi-file results independently", () => {
