@@ -1,0 +1,45 @@
+# Local configuration and credentials
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node and frontend builds
+node_modules/
+.next/
+.vercel/
+.wrangler/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Agent runtime and generated data
+web_data/
+.agent-staging/
+*.log
+*.mcap
+*.mp4
+*.parquet
+*.zip
+*.tar
+*.tar.gz
+*_report.json
+
+# Editor and operating system files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
