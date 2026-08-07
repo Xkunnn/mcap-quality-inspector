@@ -74,6 +74,13 @@ class SSHSession:
     lock: threading.Lock
 
 
+def configured_ssh_client() -> paramiko.SSHClient:
+    client = paramiko.SSHClient()
+    client.load_system_host_keys()
+    client.set_missing_host_key_policy(paramiko.RejectPolicy())
+    return client
+
+
 class SSHManager:
     """In-memory SSH sessions. Passwords, private keys and tokens are never persisted."""
 
@@ -82,8 +89,7 @@ class SSHManager:
         self._lock = threading.Lock()
 
     def connect(self, config: dict[str, Any]) -> dict[str, Any]:
-        client = paramiko.SSHClient()
-        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        client = configured_ssh_client()
         auth = str(config.get("auth_type") or "password")
         kwargs: dict[str, Any] = {
             "hostname": str(config["ip"]).strip(),
@@ -135,7 +141,8 @@ class SSHManager:
     def execute(self, session_id: str, command: str, timeout: int = 15) -> tuple[int, str, str]:
         session = self.get(session_id)
         with session.lock:
-            _, stdout, stderr = session.client.exec_command(command, timeout=timeout)
+            # Commands are constructed locally with validated values and shlex quoting.
+            _, stdout, stderr = session.client.exec_command(command, timeout=timeout)  # nosec B601
             code = stdout.channel.recv_exit_status()
             return code, stdout.read().decode("utf-8", "replace"), stderr.read().decode("utf-8", "replace")
 

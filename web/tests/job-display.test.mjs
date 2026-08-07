@@ -126,6 +126,30 @@ test("historical jobs without safety metadata remain readable", () => {
   assert.equal(normalizeFileResults(historical)[0].securityStatus, "UNKNOWN");
 });
 
+test("adapter preserves Agent safety evidence in live job payloads", () => {
+  const normalized = adapter.normalizeJob({
+    ...job(),
+    security_status: "PASS",
+    files: [{
+      name: "safe.mcap",
+      size: 312,
+      security: {
+        status: "PASS",
+        code: "SAFE",
+        message: "MCAP 文件格式与完整性检查通过",
+        filename: "safe.mcap",
+        size: 312,
+        max_size: 20 * 1024 ** 3,
+        sha256: "d".repeat(64),
+      },
+    }],
+  });
+
+  assert.equal(normalized.security_status, "PASS");
+  assert.equal(normalized.files[0].security.status, "PASS");
+  assert.equal(normalized.files[0].security.sha256, "d".repeat(64));
+});
+
 test("normalizes partial multi-file results independently", () => {
   const batch = job({
     status: "failed",

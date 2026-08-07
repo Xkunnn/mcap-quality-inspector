@@ -7,11 +7,23 @@ MCAP 文件不会发送到 Vercel；视频导出、质量检测和 LeRobot 转�
 
 Agent 只需安装一次。安装完成后会在用户登录系统时自动运行。以后不需要打开终端：
 
-1. 打开工作台：<https://mcap-web-sandy.vercel.app>
-2. 确认页面显示“本地 Agent 已连接”。
+1. 打开项目维护者提供的工作台部署地址，或本地启动 `web/`。
+2. 确认页面显示“本地 Agent 已连接”（自行部署时使用你的 Web 地址）。
 3. 选择本机 MCAP 文件并开始处理。
 
 可随时打开 <http://127.0.0.1:8765/api/health> 检查 Agent 状态。
+
+## 实际界面
+
+上传文件并创建本地任务：
+
+![上传 MCAP 并创建本地任务](../docs/images/web-workspace.png)
+
+查看文件安全预检与质量检测结论：
+
+![查看 MCAP 文件安全与质量结果](../docs/images/security-result.png)
+
+示例文件是一个最小合法 MCAP，因此安全预检为 `PASS`；它不包含传感器 Topic，所以质量检测为 `FAIL`。实际采集文件会在同一区域展示各传感器和时间同步检查结果。
 
 ## Linux / Ubuntu：一次安装
 
@@ -26,7 +38,7 @@ sudo apt install -y python3 python3-venv python3-pip ffmpeg
 
 ```bash
 tar -xzf mcap-agent-linux.tar.gz
-cd mcap-agent
+cd agent
 chmod +x install_agent_linux.sh
 ./install_agent_linux.sh
 ```

@@ -188,8 +188,20 @@ export function normalizeJob(value: unknown): Job {
   const item = record(value);
   const files = array(item.files).map((raw) => {
     const file = record(raw);
-    return { name: text(file.name, "unknown.mcap"), size: number(file.size) };
+    const rawSecurity = record(file.security);
+    const securityStatus = text(rawSecurity.status);
+    const security = securityStatus === "PASS" || securityStatus === "FAIL" ? {
+      status: securityStatus,
+      code: text(rawSecurity.code),
+      message: text(rawSecurity.message),
+      filename: text(rawSecurity.filename, text(file.name, "unknown.mcap")),
+      size: number(rawSecurity.size, number(file.size)),
+      max_size: number(rawSecurity.max_size),
+      sha256: text(rawSecurity.sha256),
+    } : undefined;
+    return { name: text(file.name, "unknown.mcap"), size: number(file.size), security };
   });
+  const rawSecurityStatus = text(item.security_status);
   return {
     id: text(item.id),
     status: normalizeStatus(item.status),
@@ -199,6 +211,7 @@ export function normalizeJob(value: unknown): Job {
     started_at: text(item.started_at) || undefined,
     finished_at: text(item.finished_at) || undefined,
     files,
+    security_status: rawSecurityStatus === "PASS" || rawSecurityStatus === "FAIL" ? rawSecurityStatus : undefined,
     file_count: number(item.file_count, files.length),
     message: text(item.message),
     min_decode_ratio: number(item.min_decode_ratio, 0.9),

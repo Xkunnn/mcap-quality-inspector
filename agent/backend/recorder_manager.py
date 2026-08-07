@@ -339,9 +339,7 @@ class RecorderManager:
                     f"或者目标文件已存在；stderr={verify_stderr.strip() or '<empty>'}"
                 )
             before = self._remote_mcap_files(session_id, output_dir)
-            log_path = f"/tmp/{task_id}.log"
-            error_path = f"/tmp/{task_id}.stderr"
-            exit_path = f"/tmp/{task_id}.exit"
+            log_path, error_path, exit_path = remote_log_paths(output_dir, task_id)
             wrapper = (
                 f"{command} >{shlex.quote(log_path)} 2>{shlex.quote(error_path)}; "
                 f"status=$?; printf '%s\\n' \"$status\" >{shlex.quote(exit_path)}; exit \"$status\""
@@ -497,3 +495,9 @@ class RecorderManager:
             raise RuntimeError("任务当前不可停止")
         self.ssh.execute(session_id, f"kill -{signal.SIGINT} {int(task['pid'])}", 5)
         return self.update(task_id, status="stopping", message="正在安全停止 recorder")
+
+
+def remote_log_paths(output_dir: str, task_id: str) -> tuple[str, str, str]:
+    base = output_dir.rstrip("/") or "/"
+    prefix = f"{base}/.{task_id}" if base != "/" else f"/.{task_id}"
+    return f"{prefix}.log", f"{prefix}.stderr", f"{prefix}.exit"

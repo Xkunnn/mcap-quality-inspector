@@ -130,9 +130,10 @@ export function DeviceMcapCopyPage() {
         <label>SSH 密码<input type="password" value={form.password} onChange={(e) => field("password", e.target.value)} autoComplete="current-password" /></label>
         <label className="directory-complete-field">MCAP 数据目录
           <input value={form.directory} onChange={(e) => field("directory", e.target.value)}
-            onKeyDownCapture={handleDirectoryKeyDown} aria-autocomplete="list" aria-expanded={directoryMatches.length > 1} />
+            onKeyDownCapture={handleDirectoryKeyDown} role="combobox" aria-autocomplete="list" aria-haspopup="listbox"
+            aria-controls="directory-complete-menu" aria-expanded={directoryMatches.length > 1} />
           <small>{session ? (completingDirectory ? "正在读取远程目录…" : "输入路径后按 Tab 自动补全") : "连接设备后可按 Tab 自动补全"}</small>
-          {directoryMatches.length > 1 && <div className="directory-complete-menu" role="listbox">{directoryMatches.map((match) => <button type="button" key={match} onMouseDown={(event) => event.preventDefault()} onClick={() => { field("directory", match); setDirectoryMatches([]); }} role="option">{match}</button>)}</div>}
+          {directoryMatches.length > 1 && <div id="directory-complete-menu" className="directory-complete-menu" role="listbox">{directoryMatches.map((match) => <button type="button" key={match} onMouseDown={(event) => event.preventDefault()} onClick={() => { field("directory", match); setDirectoryMatches([]); }} role="option" aria-selected={false}>{match}</button>)}</div>}
         </label>
       </div>
       <p className="credential-note">密码仅用于本次 Agent 内存会话，不写入任务记录。复制操作不会删除、移动、改名或写入远程文件。</p>
@@ -143,7 +144,7 @@ export function DeviceMcapCopyPage() {
       <div className="copy-toolbar"><button className="primary-action" disabled={busy || !selected.size} onClick={() => void copySelected()}>复制已选择 · {selected.size}</button><span>树莓派 → 本机 Agent 校验 → 浏览器保存</span></div>
       {error && <div className="device-error">{error}</div>}
       <p className="copy-status">{status}</p>
-      {files.length > 0 ? <div className="copy-file-table"><div className="copy-file-head"><span /><span>文件</span><span>大小</span><span>修改时间</span><span>操作</span></div>{files.map((file) => <div key={file.name} className="copy-file-row"><input type="checkbox" checked={selected.has(file.name)} onChange={(event) => setSelected((current) => { const next = new Set(current); event.target.checked ? next.add(file.name) : next.delete(file.name); return next; })} /><strong title={file.name}>{file.name}</strong><span>{formatBytes(file.size)}</span><span>{new Date(file.modified * 1000).toLocaleString("zh-CN", { hour12: false })}</span><button disabled={busy} onClick={() => void (async () => { setBusy(true); setError(""); try { await copyOne(file.name); } catch (reason) { setError(reason instanceof Error ? reason.message : "复制失败"); } finally { setBusy(false); } })()}>复制</button></div>)}</div> : <p className="empty-report">尚未读取到 MCAP 文件</p>}
+      {files.length > 0 ? <div className="copy-file-table"><div className="copy-file-head"><span /><span>文件</span><span>大小</span><span>修改时间</span><span>操作</span></div>{files.map((file) => <div key={file.name} className="copy-file-row"><input type="checkbox" checked={selected.has(file.name)} onChange={(event) => setSelected((current) => { const next = new Set(current); if (event.target.checked) next.add(file.name); else next.delete(file.name); return next; })} /><strong title={file.name}>{file.name}</strong><span>{formatBytes(file.size)}</span><span>{new Date(file.modified * 1000).toLocaleString("zh-CN", { hour12: false })}</span><button disabled={busy} onClick={() => void (async () => { setBusy(true); setError(""); try { await copyOne(file.name); } catch (reason) { setError(reason instanceof Error ? reason.message : "复制失败"); } finally { setBusy(false); } })()}>复制</button></div>)}</div> : <p className="empty-report">尚未读取到 MCAP 文件</p>}
     </section>
   </section>;
 }

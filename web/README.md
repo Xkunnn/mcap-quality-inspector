@@ -10,5 +10,4 @@ pnpm dev
 pnpm build
 ```
 
-前端会自动检测 `http://127.0.0.1:8765/api/health`。部署方法见 [DEPLOY.md](./DEPLOY.md)，Agent 安装方法见 `mcap-agent/README_AGENT.md`。
-# mcap-web
+前端会自动检测 `http://127.0.0.1:8765/api/health`。部署方法见 [DEPLOY.md](./DEPLOY.md)，Agent 安装方法见 [agent/README_AGENT.md](../agent/README_AGENT.md)。

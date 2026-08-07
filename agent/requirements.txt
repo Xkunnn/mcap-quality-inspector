@@ -8,4 +8,4 @@ numpy>=2,<3
 pyarrow>=20,<26
 zstandard>=0.23,<1
 lz4>=4.3,<5
-paramiko>=3.5,<5
+paramiko>=5,<6

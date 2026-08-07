@@ -43,6 +43,8 @@ CORS 允许 `https://*.vercel.app`、localhost 和 `127.0.0.1` 页面从当前�
 `/api/health` 同时检查 Python、转换脚本、`ffmpeg` 和 `ffprobe`。三个系统都要求
 FFmpeg 的可执行文件位于 `PATH`，路径可以包含空格或中文。
 
+远程设备复制使用系统 `known_hosts` 校验 SSH 主机密钥，未知主机将被拒绝。首次连接前请通过可信渠道核对设备指纹，再将公钥加入当前用户的 `~/.ssh/known_hosts`；不要关闭主机密钥校验。远程命令日志只会写入该任务已授权的输出目录。
+
 ## Linux 分发包
 
 ```bash

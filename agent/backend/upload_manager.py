@@ -6,13 +6,29 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
+
+
+def safe_upload_base_url(value: str) -> str:
+    base = value.rstrip("/")
+    parsed = urlsplit(base)
+    local_hosts = {"127.0.0.1", "localhost", "::1"}
+    if (
+        not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.scheme not in {"http", "https"}
+        or (parsed.scheme == "http" and parsed.hostname not in local_hosts)
+    ):
+        raise ValueError("上传地址必须使用 HTTPS；仅本机地址允许 HTTP")
+    return base
 
 
 class UploadManager:
     """Chunked resumable uploader. Tokens remain in the executing thread only."""
 
     def upload(self, base_url: str, token: str, task_id: str, files: list[Path], retries: int = 3) -> dict[str, Any]:
-        base = base_url.rstrip("/")
+        base = safe_upload_base_url(base_url)
         uploaded: list[str] = []
         for path in files:
             if not path.is_file():
@@ -33,7 +49,8 @@ class UploadManager:
                                     "Upload-Offset": str(offset),
                                 },
                             )
-                            with urllib.request.urlopen(request, timeout=60) as response:
+                            # safe_upload_base_url restricts this request to HTTPS or loopback HTTP.
+                            with urllib.request.urlopen(request, timeout=60) as response:  # nosec B310
                                 payload = json.loads(response.read() or b"{}")
                                 offset = int(payload.get("offset", offset + len(chunk)))
                     uploaded.append(path.name)
